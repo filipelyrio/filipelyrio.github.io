@@ -1,0 +1,122 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{microtype}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue,
+  urlcolor=blue,
+  citecolor=blue
+}
+
+\title{\textbf{Verification-First Applied AI: Controlled Evaluation of Local Grounded Question Answering and Industrial Surface Defect Inspection}}
+\author{Filipe Lyrio\\
+\small Prospective M.Sc. Thesis Student (CS / AI / ECE, Winter 2028 -- Canada)\\
+\small \url{https://github.com/filipelyrio} \quad $\cdot$ \quad \url{https://www.linkedin.com/in/filipelyrio}}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Applied machine learning systems deployed in high-consequence settings fail most dangerously when aggregate metrics conceal upstream bottlenecks. This technical report consolidates two reproducible \emph{Study / Research Exploration} systems engineered to isolate distinct failure points: (1) local retrieval-augmented question answering (RAG) with deterministic citation verification on SQuAD~2.0, and (2) leakage-guarded industrial steel surface defect inspection comparing a PyTorch CNN baseline against Ultralytics YOLO with controlled OpenCV contrast-normalization ablations on NEU-DET. In the RAG pilot ($n=100$ retrieval queries; $n=6$ generation pilot queries), hybrid retrieval (BM25 + BGE-small + Reciprocal Rank Fusion) achieved 100\% span recall@3 (span MRR@10 = 0.938; paired paragraph-clustered bootstrap difference vs.\ BM25 = $+0.0097$, 95\% CI $[-0.0202, +0.0402]$), yet strict lexical verification rejected 6/6 generated answers due to citation-format drift rather than retrieval failure. For industrial vision, we formalize a duplicate-guarded (SHA-256 + 64-bit dHash) stratified protocol separating image-level classification from localized bounding-box detection; full NEU-DET training metrics are left explicitly marked \texttt{[TBD after running eval]} until executed on downloaded archives.
+\end{abstract}
+
+\section{Problem Statement and Motivation}
+Aggregate test-set scores rarely diagnose \emph{why} an applied AI pipeline fails in deployment:
+\begin{enumerate}
+  \item \textbf{Conflated failure modes in RAG:} End-to-end token F1 cannot distinguish whether retrieval missed the relevant document, chunking truncated the answer span outside the top-$k$ evidence window, the generator hallucinated, or a strict parser rejected a supported answer due to citation placement.
+  \item \textbf{Leakage and preprocessing confounders in industrial vision:} Surface-defect datasets frequently include near-duplicate crops and severe illumination variation. Naive random splits inflate metrics via data leakage, while unablated preprocessing obscures whether local contrast enhancement helps micro-cracks or increases background false positives.
+\end{enumerate}
+
+\section{Methodology}
+\subsection{Study 1: Local Hybrid RAG and Citation Verification (\texttt{GenerativeAI})}
+Over a deterministic SQuAD~2.0 development sample ($\text{seed}=42$; 160 paragraphs split into 276 BGE WordPiece chunks of 128 tokens with 24-token overlap), we fuse BM25Okapi lexical rankings with normalized \texttt{bge-small-en-v1.5} ONNX embeddings indexed in exact \texttt{FAISS IndexFlatIP} via Reciprocal Rank Fusion:
+\begin{equation}
+  \mathrm{RRF}(d) = \sum_{r \in \{\mathrm{BM25}, \mathrm{BGE}\}} \frac{1}{60 + \mathrm{rank}_r(d)}.
+\end{equation}
+A local \texttt{Qwen2.5-1.5B-Instruct} (\texttt{Q4\_K\_M}, \texttt{llama.cpp}, greedy decoding, max 32 tokens) generates a short span and bracketed passage citation. ChatML control tokens are tokenized separately (\texttt{special=True}) from untrusted context and query strings (\texttt{special=False}) to block special-token injection. A deterministic verifier checks index validity and word-boundary span containment, records structured rejection causes (\texttt{abstained}, \texttt{missing\_citation}, \texttt{leading\_citation}, \texttt{invalid\_citation\_index}, \texttt{malformed\_citation}, \texttt{unsupported\_span}, \texttt{no\_evidence}), and permits at most one bounded retry on unseen dense passages.
+
+\subsection{Study 2: Industrial Steel Surface Defect Inspection (\texttt{industrial-defect-detection})}
+Targeting the six-class NEU-DET steel surface benchmark (\texttt{crazing}, \texttt{inclusion}, \texttt{patches}, \texttt{pitted\_surface}, \texttt{rolled-in\_scale}, \texttt{scratches}; 1,800 grayscale $200\times200$ images with Pascal VOC XML bounding boxes):
+\begin{itemize}
+  \item \textbf{Leakage-free splitting:} Exact SHA-256 deduplication and 64-bit perceptual dHash clustering precede stratified 70/15/15 train/val/test assignment ($\text{seed}=42$), verified by automated zero-overlap assertions.
+  \item \textbf{OpenCV ablation:} Controlled comparison of unmodified grayscale (\texttt{raw}) versus local CLAHE (\texttt{clipLimit=2.0}, $8\times8$ grid) across identical splits.
+  \item \textbf{Model comparison:} A 4-block PyTorch \texttt{DefectCNN} image-level baseline (\emph{Study / Research Exploration}) versus Ultralytics \texttt{yolo11n} localized bounding-box detection evaluated with \texttt{mAP@0.5}, \texttt{mAP@0.5:0.95}, per-class precision/recall, confusion matrices, and automated false-positive/false-negative error extraction.
+\end{itemize}
+
+\section{Experimental Setup}
+All experiments enforce fixed seeds ($\text{seed}=42$), explicit data provenance (\texttt{DATA\_LICENSE.md}, zero proprietary Ford data, no dataset redistribution), Ruff lint/format checks (\texttt{E,F,I,B,UP}), and offline \texttt{pytest} suites (29 tests in \texttt{GenerativeAI}; 8 tests including synthetic PyTorch CNN training and FastAPI checks in \texttt{industrial-defect-detection}).
+
+\section{Results and Diagnostic Analysis}
+\subsection{Study 1: SQuAD 2.0 Retrieval and Verification Pilot}
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{lccccc}
+\toprule
+Search Method & Span R@1 & Span R@3 & Span MRR@10 & Para R@5 & Para MRR@10 \\
+\midrule
+BM25 & 88\% & 97\% & 0.929 & 100\% & 0.941 \\
+BGE-small (Dense) & 85\% & 99\% & 0.921 & 100\% & 0.943 \\
+Hybrid (RRF) & \textbf{88\%} & \textbf{100\%} & \textbf{0.938} & 100\% & \textbf{0.953} \\
+\bottomrule
+\end{tabular}
+\caption{Retrieval pilot ($n=100$ queries, 160 paragraphs, 276 chunks, $\text{seed}=42$). Paired cluster-bootstrap difference (Hybrid $-$ BM25) in span MRR@10 is $+0.0097$ (95\% CI $[-0.0202, +0.0402]$).}
+\end{table}
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{lccccc}
+\toprule
+Condition ($n=6$) & Answered & EM & Token F1 & Mean Tokens & p50 / p95 (s) \\
+\midrule
+Closed book & 1/6 & 0.000 & 0.037 & 46.0 & 2.7 / 27.3 \\
+BM25 & 2/6 & 0.167 & 0.181 & 396.5 & 33.4 / 40.7 \\
+Dense (BGE) & 1/6 & 0.000 & 0.013 & 392.7 & 12.0 / 15.9 \\
+Hybrid (RRF) & 3/6 & 0.167 & 0.306 & 392.2 & 18.2 / 36.6 \\
+Hybrid + strict verifier & 0/6 & 0.000 & 0.000 & 392.2 & 13.6 / 21.1 \\
+Verifier + routed retry & 0/6 & 0.000 & 0.000 & 811.5 & 18.6 / 34.9 \\
+\bottomrule
+\end{tabular}
+\caption{Generation and strict verification ablations on CPU (AMD EPYC 9V74, 2 vCPU quota).}
+\end{table}
+
+In the context-bounded abstention check ($n=12$; 6 answerable, 6 unanswerable), the strict verifier abstained on all 12 queries (coverage $=0.00$, precision $=0.50$, recall $=1.00$, F1 $=0.667$). Inspection showed all three nonempty hybrid answers were supported by the top retrieved chunk, yet failed strict parsing because the 1.5B generator omitted one label and prefixed two others. Retrying dense retrieval after format rejection doubled mean tokens ($392.2 \to 811.5$) without recovering a single accepted answer.
+
+\subsection{Study 2: NEU-DET Inspection Pipeline}
+Per our strict no-fabrication policy, full NEU-DET benchmark results remain \texttt{[TBD after running eval]} pending execution on downloaded dataset archives:
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{llccc}
+\toprule
+Model & Preprocessing & Acc / Macro-F1 & mAP@0.5 & mAP@0.5:0.95 \\
+\midrule
+PyTorch \texttt{DefectCNN} (Study) & \texttt{raw} / \texttt{clahe} & \texttt{[TBD]} & N/A & N/A \\
+Ultralytics \texttt{yolo11n} & \texttt{raw} / \texttt{clahe} & N/A & \texttt{[TBD]} & \texttt{[TBD]} \\
+\bottomrule
+\end{tabular}
+\caption{NEU-DET controlled comparison table (populated strictly from \texttt{runs/neu\_det/summary.json}).}
+\end{table}
+
+\subsection{Supporting Spatial OOD and Algorithmic Scaling Checks (\texttt{Data\_Science})}
+Holding out 11 geographic cells on California Housing ($n=6{,}230$ test rows) increased Random Forest MAE by $+39.2\%$ (\$32,719 $\to$ \$45,556). In \texttt{notebooks/foundations/}, bounded min-heap Top-$k$ ($O(n\log k)$) selected $k=10$ from $n=100{,}000$ items in $11.473\text{ ms}$ vs.\ $75.147\text{ ms}$ for full sorting ($O(n\log n)$), while binary search threshold lookup ($O(\log n)$) ran in $10.43\ \mu\text{s}$ vs.\ $3{,}483.50\ \mu\text{s}$ for linear scan.
+
+\section{Limitations and Future Work}
+Key limitations include the small generation pilot ($n=6$), the distinction between lexical span support and semantic entailment, ceiling effects in small retrieval pools, and pending GPU evaluation on NEU-DET. Planned thesis-oriented extensions include: (1) grammar-constrained citation decoding compared against opt-in leading/trailing citation parsing on $n \ge 200$ queries; (2) NLI-based faithfulness verification audited by independent annotators; and (3) three-seed NEU-DET ablations with recall-calibrated industrial operating points and ONNX Runtime edge latency profiling.
+
+\begin{thebibliography}{9}
+\bibitem{cormack2009} G.~V. Cormack, C.~L.~A. Clarke, and S.~Buettcher, ``Reciprocal rank fusion outperforms Condorcet and individual rank learning methods,'' \emph{SIGIR}, 2009.
+\bibitem{rajpurkar2018} P.~Rajpurkar, R.~Jia, and P.~Liang, ``Know what you don't know: Unanswerable questions for SQuAD,'' \emph{ACL}, 2018.
+\bibitem{robertson2009} S.~Robertson and H.~Zaragoza, ``The probabilistic relevance framework: BM25 and beyond,'' \emph{Foundations and Trends in Information Retrieval}, 2009.
+\bibitem{song2013} K.~Song and Y.~Yan, ``A noise robust method based on completed local binary patterns for hot-rolled steel strip surface defects,'' \emph{Applied Surface Science}, vol.~285, pp.~858--864, 2013.
+\bibitem{xiao2023} S.~Xiao, Z.~Liu, P.~Zhang, and N.~Muennighoff, ``C-Pack: Packaged resources to advance general Chinese embedding,'' \emph{arXiv:2309.07597}, 2023.
+\end{thebibliography}
+
+\end{document}
