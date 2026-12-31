@@ -1,14 +1,14 @@
 # Verification-First Applied AI: Controlled Evaluation of Local Grounded Question Answering and Industrial Surface Defect Inspection
 
 **Author:** Filipe Lyrio  
-**Affiliation:** Independent Research & Engineering Portfolio · Prospective M.Sc. Thesis Student (CS / AI / ECE, Winter 2028 — Canada)  
+**Role:** Artificial Intelligence Developer & Electrical Engineer · Independent Applied AI Portfolio  
 **Code & Artifacts:** [github.com/filipelyrio/GenerativeAI](https://github.com/filipelyrio/GenerativeAI) · [github.com/filipelyrio/industrial-defect-detection](https://github.com/filipelyrio/industrial-defect-detection) · [github.com/filipelyrio/Data_Science](https://github.com/filipelyrio/Data_Science)
 
 ---
 
 ## Abstract
 
-Applied machine learning systems deployed in high-consequence settings fail most dangerously when evaluation hides upstream bottlenecks behind aggregate headline metrics. This technical report consolidates two reproducible, self-contained **Study / Research Exploration** systems designed to isolate failure modes across two complementary domains: (1) **local retrieval-augmented question answering (RAG) with deterministic citation verification** on SQuAD 2.0, and (2) **leakage-guarded industrial steel surface defect inspection** comparing a PyTorch CNN baseline against Ultralytics YOLO with controlled OpenCV contrast-normalization ablations on NEU-DET. In the RAG pilot, hybrid retrieval (BM25 + BGE-small + Reciprocal Rank Fusion) achieved 100% span recall@3 (span MRR@10 = 0.938; paired paragraph-clustered bootstrap difference vs. BM25 = +0.0097, 95% CI [−0.0202, +0.0402]), yet strict lexical verification rejected 6/6 generated responses because the local 1.5B generator omitted or prefixed citation labels—exposing a stark decoupling between retrieval quality, output formatting, and semantic support. For industrial vision, we formalize a duplicate-guarded (SHA-256 + 64-bit dHash) stratified evaluation protocol separating image-level classification from localized bounding-box detection and isolating OpenCV CLAHE contrast enhancement; full NEU-DET training metrics are left explicitly marked `[TBD after running eval]` until executed on downloaded dataset archives. Together, these studies—alongside a geographic out-of-distribution regression check (+39.2% MAE degradation on held-out spatial cells)—motivate thesis research on verifiable generation and reliability-oriented industrial vision.
+Applied machine learning systems deployed in high-consequence settings fail most dangerously when evaluation hides upstream bottlenecks behind aggregate headline metrics. This technical report consolidates two reproducible, self-contained **Study / Research Exploration** systems designed to isolate failure modes across two complementary domains: (1) **local retrieval-augmented question answering (RAG) with deterministic citation verification** on SQuAD 2.0, and (2) **leakage-guarded industrial steel surface defect inspection** comparing a PyTorch CNN baseline against Ultralytics YOLO with controlled OpenCV contrast-normalization ablations on NEU-DET. In the RAG pilot, hybrid retrieval (BM25 + BGE-small + Reciprocal Rank Fusion) achieved 100% span recall@3 (span MRR@10 = 0.938; paired paragraph-clustered bootstrap difference vs. BM25 = +0.0097, 95% CI [−0.0202, +0.0402]), yet strict lexical verification rejected 6/6 generated responses because the local 1.5B generator omitted or prefixed citation labels—exposing a stark decoupling between retrieval quality, output formatting, and semantic support. For industrial vision, we formalize a duplicate-guarded (SHA-256 + 64-bit dHash) stratified evaluation protocol separating image-level classification from localized bounding-box detection and isolating OpenCV CLAHE contrast enhancement; full NEU-DET training metrics are left explicitly marked `[TBD after running eval]` until executed on downloaded dataset archives. Together, these studies—alongside a geographic out-of-distribution regression check (+39.2% MAE degradation on held-out spatial cells)—motivate applied research on verifiable generation and reliability-oriented industrial vision.
 
 ---
 
@@ -111,7 +111,7 @@ Full training and evaluation on downloaded NEU-DET archives have not yet been ex
 
 ---
 
-## 6. Future Work (M.Sc. Thesis Directions)
+## 6. Future Work
 
 1. **Grammar-constrained decoding vs. post-hoc citation repair:** Compare GBNF-constrained JSON answer+citation decoding against flexible leading/trailing citation parsing on a larger held-out SQuAD 2.0 sample ($n \ge 200$), measuring coverage–precision trade-offs and avoiding wasteful retrieval retries on pure format failures.
 2. **Lightweight semantic faithfulness verification:** Pair deterministic span checks with a calibrated cross-encoder NLI verifier and double-blind human annotation to quantify lexical vs. semantic error rates.

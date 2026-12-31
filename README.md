@@ -1,6 +1,6 @@
 # Filipe Lyrio — GitHub Pages Portfolio & Technical Report
 
-Static portfolio site hosted via GitHub Pages at `https://filipelyrio.github.io`, plus the consolidated academic Technical Report prepared for prospective M.Sc. thesis advisors in Canada (Winter 2028).
+Static portfolio site hosted via GitHub Pages at `https://filipelyrio.github.io`, alongside the consolidated Technical Report covering local RAG evaluation and industrial computer vision studies.
 
 ## Contents
 
