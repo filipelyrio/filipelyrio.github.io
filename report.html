@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Technical Report — Verification-First Applied AI | Filipe Lyrio</title>
+  <meta name="description" content="Verification-First Applied AI: Controlled Evaluation of Local Grounded Question Answering and Industrial Surface Defect Inspection by Filipe Lyrio.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Source+Serif+4:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <nav class="topbar" aria-label="Report navigation">
+    <div class="container topbar-inner">
+      <a class="brand" href="index.html">← Filipe Lyrio</a>
+      <div class="nav-links">
+        <a href="index.html">Portfolio</a>
+        <a class="nav-keep" href="reports/technical_report.tex">LaTeX (.tex)</a>
+        <a href="reports/technical_report.md">Markdown</a>
+        <button id="print-btn" class="theme-toggle" type="button">Print / PDF</button>
+      </div>
+    </div>
+  </nav>
+
+  <main class="paper-container">
+    <header class="paper-header">
+      <p class="eyebrow">Technical Report · Applied AI &amp; Controlled Evaluation</p>
+      <h1>Verification-First Applied AI: Controlled Evaluation of Local Grounded Question Answering and Industrial Surface Defect Inspection</h1>
+      <p class="paper-meta">
+        <strong>Filipe Lyrio</strong> · Applied AI &amp; ML Engineer · Electrical Engineer<br>
+        Code &amp; artifacts:
+        <a href="https://github.com/filipelyrio/GenerativeAI" target="_blank" rel="noopener">GenerativeAI</a> ·
+        <a href="https://github.com/filipelyrio/industrial-defect-detection" target="_blank" rel="noopener">industrial-defect-detection</a> ·
+        <a href="https://github.com/filipelyrio/Data_Science" target="_blank" rel="noopener">Data_Science</a>
+      </p>
+    </header>
+
+    <div class="abstract-box">
+      <h2>Abstract</h2>
+      <p>
+        Applied machine learning systems deployed in high-consequence settings fail most dangerously when evaluation hides upstream bottlenecks behind aggregate headline metrics. This technical report consolidates two reproducible, self-contained <strong>Study / Research Exploration</strong> systems designed to isolate failure modes across two complementary domains: (1) <strong>local retrieval-augmented question answering (RAG) with deterministic citation verification</strong> on SQuAD 2.0, and (2) <strong>leakage-guarded industrial steel surface defect inspection</strong> comparing a PyTorch CNN baseline against Ultralytics YOLO with controlled OpenCV contrast-normalization ablations on NEU-DET. In the RAG pilot, hybrid retrieval (BM25 + BGE-small + Reciprocal Rank Fusion) achieved 100% span recall@3 (span MRR@10 = 0.938; paired paragraph-clustered bootstrap difference vs. BM25 = +0.0097, 95% CI [−0.0202, +0.0402]), yet strict lexical verification rejected 6/6 generated responses because the local 1.5B generator omitted or prefixed citation labels—exposing a stark decoupling between retrieval quality, output formatting, and semantic support. For industrial vision, we formalize a duplicate-guarded (SHA-256 + 64-bit dHash) stratified evaluation protocol separating image-level classification from localized bounding-box detection and isolating OpenCV CLAHE contrast enhancement; full NEU-DET training metrics remain explicitly marked <code>[TBD after running eval]</code> until executed on downloaded archives.
+      </p>
+    </div>
+
+    <nav class="paper-toc no-print" aria-label="Table of contents">
+      <strong>Contents</strong>
+      <ol>
+        <li><a href="#sec-1">Problem Statement &amp; Motivation</a></li>
+        <li><a href="#sec-2">Methodology</a></li>
+        <li><a href="#sec-3">Experimental Setup &amp; Controls</a></li>
+        <li><a href="#sec-4">Empirical Results &amp; Diagnostics</a></li>
+        <li><a href="#sec-5">Limitations &amp; Threats to Validity</a></li>
+        <li><a href="#sec-6">Future Work &amp; References</a></li>
+      </ol>
+    </nav>
+
+    <section id="sec-1">
+      <h2>1. Problem Statement &amp; Motivation</h2>
+      <p>In industrial and enterprise AI deployments, aggregate test-set accuracy rarely explains <em>why</em> a pipeline fails in production:</p>
+      <ol>
+        <li><strong>Conflated failure points in RAG:</strong> Standard end-to-end token F1 cannot distinguish whether (a) retrieval missed the relevant document, (b) chunking split the answer span out of the top-<em>k</em> evidence window, (c) the generator hallucinated, or (d) a strict parser rejected a factually grounded answer due to formatting drift.</li>
+        <li><strong>Hidden leakage and preprocessing confounders in industrial computer vision:</strong> Public manufacturing benchmarks frequently contain near-duplicate surface crops (e.g., byte-identical duplicates in NEU-DET) and strong illumination drift. Random splits silently inflate mAP/accuracy via leakage, while unablated preprocessing hides whether contrast equalization helps low-contrast micro-cracks or merely amplifies metallic background grain.</li>
+      </ol>
+    </section>
+
+    <section id="sec-2">
+      <h2>2. Methodology</h2>
+      <h3>2.1 Study 1 — Local Hybrid RAG &amp; Citation Verification (<code>GenerativeAI</code>)</h3>
+      <p>
+        The QA system operates 100% locally without external API credentials over a deterministic sample of SQuAD 2.0 development paragraphs (<code>seed = 42</code>; 160 paragraphs → 276 BGE WordPiece chunks of 128 tokens with 24-token overlap):
+      </p>
+      <ul>
+        <li><strong>Hybrid Retrieval:</strong> Lexical scoring (<code>BM25Okapi</code>, top-50 positive scores) fused with dense retrieval (<code>BAAI/bge-small-en-v1.5</code> ONNX CLS embeddings + exact <code>FAISS IndexFlatIP</code>) via Reciprocal Rank Fusion:</li>
+      </ul>
+      <div class="formula">RRF(d) = Σ<sub>r ∈ {BM25, BGE}</sub> 1 / (60 + rank<sub>r</sub>(d))</div>
+      <ul>
+        <li><strong>Bounded Generation &amp; Injection Hardening:</strong> <code>Qwen2.5-1.5B-Instruct</code> (<code>Q4_K_M</code> via <code>llama.cpp</code>, greedy decoding, max 32 tokens) generates an exact span plus bracketed citation <code>[n]</code>. ChatML control tokens are tokenized separately (<code>special=True</code>) from untrusted evidence and query strings (<code>special=False</code>).</li>
+        <li><strong>Deterministic Verifier &amp; Diagnostics:</strong> Checks index validity and word-boundary span containment (with internal whitespace normalization), records structured causes (<code>abstained</code>, <code>missing_citation</code>, <code>leading_citation</code>, <code>invalid_citation_index</code>, <code>malformed_citation</code>, <code>unsupported_span</code>, <code>no_evidence</code>), and executes at most one bounded retry over unseen dense passages. Post-hoc recovery flags (<code>align_uncited</code>, <code>allow_leading_citation</code>) remain strictly opt-in and disabled in all reported pilot benchmarks.</li>
+      </ul>
+
+      <h3>2.2 Study 2 — Industrial Steel Surface Defect Inspection (<code>industrial-defect-detection</code>)</h3>
+      <p><em>Note: PyTorch components in this study are explicitly designated as <strong>Study / Research Exploration</strong>.</em></p>
+      <p>Targeting the six-class <strong>NEU-DET</strong> hot-rolled steel surface benchmark (<code>crazing</code>, <code>inclusion</code>, <code>patches</code>, <code>pitted_surface</code>, <code>rolled-in_scale</code>, <code>scratches</code>; 1,800 grayscale 200×200 images with Pascal VOC XML bounding boxes):</p>
+      <ul>
+        <li><strong>Leakage-Free Splitting:</strong> Exact SHA-256 deduplication and 64-bit perceptual dHash clustering precede stratified 70 / 15 / 15 train/val/test assignment (<code>seed = 42</code>), enforced by automated <code>verify_no_leakage()</code> assertions.</li>
+        <li><strong>OpenCV Preprocessing Ablation:</strong> Controlled comparison of unmodified grayscale (<code>raw</code>) vs. local CLAHE (<code>clipLimit = 2.0</code>, <code>8×8</code> grid) across the exact same frozen split.</li>
+        <li><strong>Model Comparison:</strong> Compact 4-block PyTorch <code>DefectCNN</code> image-level baseline (<em>Study / Research Exploration</em>) vs. Ultralytics <code>yolo11n</code> localized bounding-box detector evaluated via <code>mAP@0.5</code>, <code>mAP@0.5:0.95</code>, per-class precision/recall, confusion matrices, and automated FP/FN error extraction.</li>
+      </ul>
+    </section>
+
+    <section id="sec-3">
+      <h2>3. Experimental Setup &amp; Reproducibility Controls</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Control</th>
+              <th>Study 1 (<code>GenerativeAI</code>)</th>
+              <th>Study 2 (<code>industrial-defect-detection</code>)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Dataset &amp; License</td>
+              <td>SQuAD 2.0 <code>dev-v2.0.json</code> (CC BY-SA 4.0)</td>
+              <td>NEU-DET (non-commercial academic research; not redistributed)</td>
+            </tr>
+            <tr>
+              <td>Determinism</td>
+              <td><code>seed = 42</code>, SHA-256 checks, <code>uv.lock</code></td>
+              <td><code>seed = 42</code>, frozen <code>manifest.json</code>, deterministic training flags</td>
+            </tr>
+            <tr>
+              <td>Hardware</td>
+              <td>AMD EPYC 9V74, 2 vCPU quota, 8 GiB RAM, no GPU</td>
+              <td>Offline CI verified on CPU; full NEU-DET GPU run <code>[TBD]</code></td>
+            </tr>
+            <tr>
+              <td>Automated CI</td>
+              <td>Ruff (<code>E,F,I,B,UP</code>) + 29 pytest + Docker check</td>
+              <td>Ruff (<code>E,F,I,B,UP</code>) + 8 pytest (incl. PyTorch CNN train step)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="sec-4">
+      <h2>4. Empirical Results &amp; Diagnostic Findings</h2>
+      <h3>4.1 Study 1 — Retrieval Pilot (SQuAD 2.0, n = 100 queries, 160 paragraphs)</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Method</th>
+              <th class="num">Span R@1</th>
+              <th class="num">Span R@3</th>
+              <th class="num">Span MRR@10</th>
+              <th class="num">Para R@5</th>
+              <th class="num">Para MRR@10</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>BM25</td>
+              <td class="num">88%</td>
+              <td class="num">97%</td>
+              <td class="num">0.929</td>
+              <td class="num">100%</td>
+              <td class="num">0.941</td>
+            </tr>
+            <tr>
+              <td>BGE-small (Dense / FAISS)</td>
+              <td class="num">85%</td>
+              <td class="num">99%</td>
+              <td class="num">0.921</td>
+              <td class="num">100%</td>
+              <td class="num">0.943</td>
+            </tr>
+            <tr>
+              <td><strong>Hybrid (RRF, k=60)</strong></td>
+              <td class="num"><strong>88%</strong></td>
+              <td class="num"><strong>100%</strong></td>
+              <td class="num"><strong>0.938</strong></td>
+              <td class="num"><strong>100%</strong></td>
+              <td class="num"><strong>0.953</strong></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="callout">
+        <strong>Statistical sensitivity check:</strong> Using 5,000-draw cluster bootstrap resampling across the 79 question-bearing paragraphs, Hybrid outperformed BM25 by <strong>+0.0097 span MRR@10</strong>, with a 95% CI of <code>[−0.0202, +0.0402]</code>. Because the interval spans zero, this pilot does not establish a statistically reliable ranking advantage over BM25.
+      </div>
+
+      <h3>4.2 Study 1 — Generation &amp; Verification Ablation (n = 6 answerable queries)</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Condition</th>
+              <th class="num">Answered</th>
+              <th class="num">EM</th>
+              <th class="num">Token F1</th>
+              <th class="num">Mean Tokens</th>
+              <th class="num">p50 / p95 (s)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td>Closed book</td><td class="num">1/6</td><td class="num">0.000</td><td class="num">0.037</td><td class="num">46.0</td><td class="num">2.7 / 27.3</td></tr>
+            <tr><td>BM25</td><td class="num">2/6</td><td class="num">0.167</td><td class="num">0.181</td><td class="num">396.5</td><td class="num">33.4 / 40.7</td></tr>
+            <tr><td>Dense (BGE)</td><td class="num">1/6</td><td class="num">0.000</td><td class="num">0.013</td><td class="num">392.7</td><td class="num">12.0 / 15.9</td></tr>
+            <tr><td>Hybrid (RRF)</td><td class="num">3/6</td><td class="num">0.167</td><td class="num">0.306</td><td class="num">392.2</td><td class="num">18.2 / 36.6</td></tr>
+            <tr><td>Hybrid + strict verifier</td><td class="num">0/6</td><td class="num">0.000</td><td class="num">0.000</td><td class="num">392.2</td><td class="num">13.6 / 21.1</td></tr>
+            <tr><td>Verifier + routed dense retry</td><td class="num">0/6</td><td class="num">0.000</td><td class="num">0.000</td><td class="num">811.5</td><td class="num">18.6 / 34.9</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>
+        In the context-bounded abstention check (6 answerable + 6 unanswerable questions), the strict verifier abstained on 12/12 inputs (coverage = 0.00, precision = 0.50, recall = 1.00, F1 = 0.667). Manual inspection revealed all three nonempty hybrid answers were supported by the top retrieved chunk, yet failed strict parsing due to citation placement (one omitted label, two leading labels). Retrying dense retrieval after format rejection doubled mean tokens (392.2 → 811.5) with zero recovery.
+      </p>
+
+      <h3>4.3 Study 2 — Industrial Surface Defect Inspection (NEU-DET)</h3>
+      <p>Per our strict anti-fabrication policy, full NEU-DET benchmark results remain explicit placeholders pending execution via the provided <a href="https://colab.research.google.com/github/filipelyrio/industrial-defect-detection/blob/main/notebooks/colab_neu_det_eval.ipynb" target="_blank" rel="noopener">Colab T4 GPU notebook</a>:</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Model</th>
+              <th>Preprocessing</th>
+              <th class="num">Acc / Macro-F1</th>
+              <th class="num">mAP@0.5</th>
+              <th class="num">mAP@0.5:0.95</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td>PyTorch <code>DefectCNN</code> (Study)</td><td><code>raw</code> / <code>clahe</code></td><td class="num"><code>[TBD]</code></td><td class="num">N/A</td><td class="num">N/A</td></tr>
+            <tr><td>Ultralytics <code>yolo11n</code></td><td><code>raw</code> / <code>clahe</code></td><td class="num">N/A</td><td class="num"><code>[TBD]</code></td><td class="num"><code>[TBD]</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>4.4 Supporting Spatial OOD &amp; Algorithmic Scaling Checks (<code>Data_Science</code>)</h3>
+      <ul>
+        <li><strong>Geographic OOD Check (California Housing):</strong> Holding out 11 geographic cells (n = 6,230 test rows) increased Random Forest MAE by <strong>+39.2%</strong> ($32,719 → $45,556).</li>
+        <li><strong>ML-Oriented CS/DSA Scaling (<code>notebooks/foundations/</code>):</strong> At n = 100,000 scored items (k = 10, Python 3.12, seed 42), min-heap Top-K (<code>O(n log k)</code>) ran in <strong>11.473 ms</strong> vs. <strong>75.147 ms</strong> for full sorting (<code>O(n log n)</code>), while binary search threshold lookup (<code>O(log n)</code>) ran in <strong>10.43 µs</strong> vs. <strong>3,483.50 µs</strong> for linear scan.</li>
+      </ul>
+    </section>
+
+    <section id="sec-5">
+      <h2>5. Limitations &amp; Threats to Validity</h2>
+      <ol>
+        <li><strong>Small generation pilot sample (n = 6):</strong> CPU-only inference (~18s p50) constrained generation sample size; findings diagnose failure mechanisms rather than establishing statistically powered rankings.</li>
+        <li><strong>Lexical support vs. semantic entailment:</strong> Exact span matching can reject faithful paraphrases and cannot confirm whether a copied span answers the intended question.</li>
+        <li><strong>Candidate pool ceiling effects:</strong> Sampling 160 paragraphs simplifies retrieval compared to open-domain corpora.</li>
+        <li><strong>Pending GPU benchmark on NEU-DET:</strong> Real multi-seed NEU-DET metrics await execution on downloaded dataset archives.</li>
+      </ol>
+    </section>
+
+    <section id="sec-6">
+      <h2>6. Future Work &amp; References</h2>
+      <ol>
+        <li>Compare grammar-constrained citation decoding (GBNF JSON schema) against opt-in leading/trailing citation parsing on n ≥ 200 SQuAD 2.0 queries, avoiding retrieval retries on pure formatting failures.</li>
+        <li>Pair deterministic span checks with a calibrated cross-encoder NLI verifier and double-blind human annotation.</li>
+        <li>Run three-seed NEU-DET ablations (<code>42</code>, <code>123</code>, <code>2026</code>), calibrate thresholds for ≥95% industrial recall, and profile ONNX Runtime edge latency.</li>
+      </ol>
+      <h3>References</h3>
+      <ul>
+        <li>Cormack, G. V., Clarke, C. L. A., &amp; Buettcher, S. (2009). Reciprocal rank fusion outperforms Condorcet and individual rank learning methods. <em>SIGIR</em>.</li>
+        <li>Rajpurkar, P., Jia, R., &amp; Liang, P. (2018). Know what you don't know: Unanswerable questions for SQuAD. <em>ACL</em>.</li>
+        <li>Robertson, S., &amp; Zaragoza, H. (2009). The probabilistic relevance framework: BM25 and beyond. <em>Foundations and Trends in Information Retrieval</em>.</li>
+        <li>Song, K., &amp; Yan, Y. (2013). A noise robust method based on completed local binary patterns for hot-rolled steel strip surface defects. <em>Applied Surface Science</em>, 285, 858–864.</li>
+        <li>Xiao, S., Liu, Z., Zhang, P., &amp; Muennighoff, N. (2023). C-Pack: Packaged resources to advance general Chinese embedding (BGE). <em>arXiv:2309.07597</em>.</li>
+      </ul>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      const saved = localStorage.getItem("theme");
+      if (saved === "light" || saved === "dark") {
+        document.documentElement.setAttribute("data-theme", saved);
+      }
+      document.getElementById("print-btn").addEventListener("click", function () {
+        window.print();
+      });
+    })();
+  </script>
+</body>
+</html>
